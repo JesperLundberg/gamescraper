@@ -7,7 +7,9 @@ sealed class Database : IDisposable
     public Database(string path)
     {
         if (Path.GetDirectoryName(Path.GetFullPath(path)) is { } dir)
+        {
             Directory.CreateDirectory(dir);
+        }
 
         _conn = new SqliteConnection($"Data Source={path}");
         _conn.Open();
@@ -52,7 +54,9 @@ sealed class Database : IDisposable
         using var cmd = _conn.CreateCommand();
         cmd.CommandText = sql;
         foreach (var (name, value) in args)
+        {
             cmd.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        }
         cmd.ExecuteNonQuery();
     }
 
@@ -66,7 +70,9 @@ sealed class Database : IDisposable
         using var cmd = _conn.CreateCommand();
         cmd.CommandText = sql;
         foreach (var (name, value) in args)
+        {
             cmd.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        }
         return cmd.ExecuteNonQuery();
     }
 

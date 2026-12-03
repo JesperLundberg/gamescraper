@@ -85,7 +85,10 @@ public class DatabaseTests
     {
         using var db = new Database(_path);
         var id = db.StartCollection();
-        if (status != "running") db.FinishCollection(id, status);
+        if (status != "running")
+        {
+            db.FinishCollection(id, status);
+        }
 
         Assert.That(db.HasSuccessfulCollectionSince(DateTimeOffset.UtcNow.AddHours(-1)), Is.EqualTo(expected));
     }

@@ -73,7 +73,10 @@ public class SteamClientTests
     public async Task Gives_up_after_four_attempts()
     {
         var handler = new FakeHandler();
-        for (var i = 0; i < 4; i++) handler.Respond(HttpStatusCode.InternalServerError);
+        for (var i = 0; i < 4; i++)
+        {
+            handler.Respond(HttpStatusCode.InternalServerError);
+        }
         var (client, delays) = Create(handler);
 
         var r = await client.GetAsync(Endpoint, "", CancellationToken.None);
@@ -126,7 +129,9 @@ public class SteamClientTests
     {
         var handler = new FakeHandler();
         for (var i = 0; i < 4; i++)
+        {
             handler.Throw(new HttpRequestException("failed for https://x/?key=secret-key&steamid=1"));
+        }
         var (client, _) = Create(handler);
 
         var r = await client.GetAsync(Endpoint, "", CancellationToken.None);

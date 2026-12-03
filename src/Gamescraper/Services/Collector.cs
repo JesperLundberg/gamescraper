@@ -42,9 +42,3 @@ sealed class Collector(Database db, SteamClient steam)
         Log.Info($"Collection {id} {status}: {ok} succeeded, {failed} failed");
     }
 }
-
-static class Log
-{
-    public static void Info(string message) =>
-        Console.WriteLine($"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss} {message}");
-}

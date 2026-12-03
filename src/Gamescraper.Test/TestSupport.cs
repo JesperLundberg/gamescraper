@@ -32,7 +32,9 @@ static class TestSupport
     {
         SqliteConnection.ClearAllPools();
         foreach (var f in Directory.GetFiles(Path.GetDirectoryName(dbPath)!, Path.GetFileName(dbPath) + "*"))
+        {
             File.Delete(f);
+        }
     }
 }
 
@@ -47,7 +49,10 @@ sealed class FakeHandler : HttpMessageHandler
         _responses.Enqueue(() =>
         {
             var r = new HttpResponseMessage(status) { Content = new StringContent(body) };
-            if (retryAfter is { } d) r.Headers.RetryAfter = new RetryConditionHeaderValue(d);
+            if (retryAfter is { } d)
+            {
+                r.Headers.RetryAfter = new RetryConditionHeaderValue(d);
+            }
             return r;
         });
         return this;

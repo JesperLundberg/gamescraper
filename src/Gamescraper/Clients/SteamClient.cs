@@ -26,11 +26,15 @@ sealed class SteamClient(Config config, HttpClient http, Func<TimeSpan, Cancella
                 using var resp = await http.GetAsync(url, ct);
                 status = (int)resp.StatusCode;
                 if (resp.IsSuccessStatusCode)
+                {
                     return new SteamResult(true, await resp.Content.ReadAsStringAsync(ct), status, null, attempt);
+                }
 
                 error = $"HTTP {status}";
                 if (status != 429 && status < 500)
+                {
                     return new SteamResult(false, null, status, error, attempt);
+                }
                 retryAfter = resp.Headers.RetryAfter?.Delta;
             }
             catch (TaskCanceledException) when (!ct.IsCancellationRequested)
@@ -43,7 +47,9 @@ sealed class SteamClient(Config config, HttpClient http, Func<TimeSpan, Cancella
             }
 
             if (attempt < MaxAttempts)
+            {
                 await _delay(retryAfter ?? TimeSpan.FromSeconds(5 * Math.Pow(3, attempt - 1)), ct);
+            }
         }
 
         return new SteamResult(false, null, status, error, MaxAttempts);

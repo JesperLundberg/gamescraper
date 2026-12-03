@@ -9,7 +9,9 @@ sealed record Config(string ApiKey, string SteamId, string DbPath, TimeOnly Coll
 
         var at = Environment.GetEnvironmentVariable("COLLECT_AT") is { Length: > 0 } s ? s : "03:00";
         if (!TimeOnly.TryParseExact(at, "HH:mm", out var collectAt))
+        {
             throw new InvalidOperationException("COLLECT_AT must be HH:mm (container local time, see TZ).");
+        }
 
         return new Config(
             Required("STEAM_API_KEY"),
