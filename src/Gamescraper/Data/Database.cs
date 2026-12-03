@@ -88,6 +88,43 @@ sealed class Database : IDisposable
         Execute("UPDATE collections SET status=$status, completed_at=$timestamp WHERE id=$id",
             ("$status", status), ("$timestamp", Now()), ("$id", id));
 
+    /// <summary>
+    /// Makes the given collection the only one for its local calendar day by deleting earlier collections
+    /// from that day, together with their responses and failed requests. Collections still 'running' are left alone
+    /// because another process may be writing to them.
+    /// </summary>
+    public void DeleteEarlierCollectionsFromSameDay(string collectionId)
+    {
+        var startedAtText = GetStartedAt(collectionId);
+        var startedAt = DateTimeOffset.Parse(startedAtText);
+        var dayStart = new DateTimeOffset(startedAt.LocalDateTime.Date);
+        var dayEnd = new DateTimeOffset(startedAt.LocalDateTime.Date.AddDays(1));
+
+        const string earlierCollectionIds = """
+            SELECT id FROM collections
+            WHERE started_at >= $dayStart AND started_at < $dayEnd
+              AND started_at < $startedAt AND status != 'running'
+            """;
+
+        // Child tables first, so a failure part-way never leaves rows pointing at a deleted collection.
+        Execute($"""
+            DELETE FROM raw_responses WHERE collection_id IN ({earlierCollectionIds});
+            DELETE FROM failed_requests WHERE collection_id IN ({earlierCollectionIds});
+            DELETE FROM collections WHERE id IN ({earlierCollectionIds});
+            """,
+            ("$dayStart", dayStart.ToUniversalTime().ToString("o")),
+            ("$dayEnd", dayEnd.ToUniversalTime().ToString("o")),
+            ("$startedAt", startedAtText));
+    }
+
+    string GetStartedAt(string collectionId)
+    {
+        using var command = _connection.CreateCommand();
+        command.CommandText = "SELECT started_at FROM collections WHERE id = $id";
+        command.Parameters.AddWithValue("$id", collectionId);
+        return (string)command.ExecuteScalar()!;
+    }
+
     public void SaveResponse(string collectionId, string endpoint, long? appid, string body) =>
         Execute("""
             INSERT OR IGNORE INTO raw_responses (collection_id, collected_at, endpoint, appid, response)

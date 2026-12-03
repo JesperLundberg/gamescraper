@@ -74,6 +74,22 @@ public class CollectorTests
     }
 
     [Test]
+    public async Task Second_successful_run_on_the_same_day_replaces_the_first()
+    {
+        using var database = new Database(_path);
+        await Create(database, new FakeHandler().Respond(HttpStatusCode.OK, "{\"run\":1}").Respond(HttpStatusCode.OK, "{}"))
+            .RunAsync(CancellationToken.None);
+
+        await Create(database, new FakeHandler().Respond(HttpStatusCode.OK, "{\"run\":2}").Respond(HttpStatusCode.OK, "{}"))
+            .RunAsync(CancellationToken.None);
+
+        Assert.That(TestSupport.Scalar(_path, "SELECT COUNT(*) FROM collections"), Is.EqualTo(1));
+        Assert.That(TestSupport.Scalar(_path, "SELECT COUNT(*) FROM raw_responses"), Is.EqualTo(2));
+        Assert.That(TestSupport.Text(_path,
+            "SELECT response FROM raw_responses WHERE endpoint LIKE '%GetOwnedGames%'"), Is.EqualTo("{\"run\":2}"));
+    }
+
+    [Test]
     public async Task Cancellation_leaves_collection_running_for_later_cleanup()
     {
         using var database = new Database(_path);

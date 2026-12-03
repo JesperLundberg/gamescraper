@@ -19,6 +19,15 @@ static class TestSupport
         return Convert.ToInt64(command.ExecuteScalar());
     }
 
+    public static void Execute(string databasePath, string sql)
+    {
+        using var connection = new SqliteConnection($"Data Source={databasePath}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
     public static string Text(string databasePath, string sql)
     {
         using var connection = new SqliteConnection($"Data Source={databasePath}");

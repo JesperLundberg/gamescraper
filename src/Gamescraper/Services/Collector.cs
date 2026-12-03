@@ -39,6 +39,13 @@ sealed class Collector(Database database, SteamClient steam)
 
         var status = failedCount == 0 ? "completed" : succeededCount == 0 ? "failed" : "partial";
         database.FinishCollection(id, status);
+
+        // The latest run that stored data is the day's single record. A fully failed run must not replace a good one.
+        if (status != "failed")
+        {
+            database.DeleteEarlierCollectionsFromSameDay(id);
+        }
+
         Log.Info($"Collection {id} {status}: {succeededCount} succeeded, {failedCount} failed");
     }
 }

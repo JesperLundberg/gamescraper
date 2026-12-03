@@ -7,6 +7,55 @@ public class DatabaseTests
     [SetUp] public void SetUp() => _path = TestSupport.TempDatabasePath();
     [TearDown] public void TearDown() => TestSupport.Cleanup(_path);
 
+    string StartCollectionAt(Database database, DateTimeOffset startedAt, string status = "completed")
+    {
+        var id = database.StartCollection();
+        database.SaveResponse(id, "endpoint", null, "body");
+        database.SaveFailure(id, "other-endpoint", null, 500, "HTTP 500", 4);
+        database.FinishCollection(id, status);
+        TestSupport.Execute(_path,
+            $"UPDATE collections SET started_at='{startedAt.ToUniversalTime():o}' WHERE id='{id}'");
+        return id;
+    }
+
+    [Test]
+    public void Earlier_collection_from_same_day_is_deleted_with_its_responses_and_failures()
+    {
+        using var database = new Database(_path);
+        StartCollectionAt(database, DateTimeOffset.UtcNow.AddSeconds(-1));
+        var latest = StartCollectionAt(database, DateTimeOffset.UtcNow);
+
+        database.DeleteEarlierCollectionsFromSameDay(latest);
+
+        Assert.That(TestSupport.Text(_path, "SELECT id FROM collections"), Is.EqualTo(latest));
+        Assert.That(TestSupport.Scalar(_path, "SELECT COUNT(*) FROM raw_responses"), Is.EqualTo(1));
+        Assert.That(TestSupport.Scalar(_path, "SELECT COUNT(*) FROM failed_requests"), Is.EqualTo(1));
+    }
+
+    [Test]
+    public void Collection_from_an_earlier_day_is_kept()
+    {
+        using var database = new Database(_path);
+        StartCollectionAt(database, DateTimeOffset.UtcNow.AddDays(-2));
+        var latest = StartCollectionAt(database, DateTimeOffset.UtcNow);
+
+        database.DeleteEarlierCollectionsFromSameDay(latest);
+
+        Assert.That(TestSupport.Scalar(_path, "SELECT COUNT(*) FROM collections"), Is.EqualTo(2));
+    }
+
+    [Test]
+    public void Running_collection_from_same_day_is_kept()
+    {
+        using var database = new Database(_path);
+        StartCollectionAt(database, DateTimeOffset.UtcNow.AddSeconds(-1), status: "running");
+        var latest = StartCollectionAt(database, DateTimeOffset.UtcNow);
+
+        database.DeleteEarlierCollectionsFromSameDay(latest);
+
+        Assert.That(TestSupport.Scalar(_path, "SELECT COUNT(*) FROM collections"), Is.EqualTo(2));
+    }
+
     [Test]
     public void Duplicate_success_for_same_collection_endpoint_and_app_is_ignored_and_first_is_kept()
     {
