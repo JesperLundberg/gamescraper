@@ -11,7 +11,4 @@ services:
       COLLECT_AT: ${COLLECT_AT:-03:00}
       TZ: ${TZ:-Europe/Stockholm}
     volumes:
-      - gamescraper-data:/data
-
-volumes:
-  gamescraper-data:
+      - ./data:/data

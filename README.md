@@ -20,7 +20,7 @@ docker compose run --rm gamescraper --once   # manual collection
 |---|---|---|
 | `STEAM_API_KEY` | required | |
 | `STEAM_ID` | required | SteamID64 |
-| `DB_PATH` | `/data/gamescraper.sqlite` | on the `gamescraper-data` volume |
+| `DB_PATH` | `/data/gamescraper.sqlite` | `./data/gamescraper.sqlite` on the host (bind mount) |
 | `COLLECT_AT` | `03:00` | `HH:mm` in `TZ` |
 
 On start, if the latest scheduled slot has no successful collection, one runs immediately.
