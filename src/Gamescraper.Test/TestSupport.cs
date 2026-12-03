@@ -7,33 +7,33 @@ static class TestSupport
     public static Config Config(string key = "secret-key") =>
         new(key, "76561190000000000", "unused", new TimeOnly(3, 0));
 
-    public static string TempDbPath() =>
+    public static string TempDatabasePath() =>
         Path.Combine(Path.GetTempPath(), $"gs-{Guid.NewGuid():N}.sqlite");
 
-    public static long Scalar(string dbPath, string sql)
+    public static long Scalar(string databasePath, string sql)
     {
-        using var conn = new SqliteConnection($"Data Source={dbPath}");
-        conn.Open();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = sql;
-        return Convert.ToInt64(cmd.ExecuteScalar());
+        using var connection = new SqliteConnection($"Data Source={databasePath}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return Convert.ToInt64(command.ExecuteScalar());
     }
 
-    public static string Text(string dbPath, string sql)
+    public static string Text(string databasePath, string sql)
     {
-        using var conn = new SqliteConnection($"Data Source={dbPath}");
-        conn.Open();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = sql;
-        return (string)cmd.ExecuteScalar()!;
+        using var connection = new SqliteConnection($"Data Source={databasePath}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return (string)command.ExecuteScalar()!;
     }
 
-    public static void Cleanup(string dbPath)
+    public static void Cleanup(string databasePath)
     {
         SqliteConnection.ClearAllPools();
-        foreach (var f in Directory.GetFiles(Path.GetDirectoryName(dbPath)!, Path.GetFileName(dbPath) + "*"))
+        foreach (var file in Directory.GetFiles(Path.GetDirectoryName(databasePath)!, Path.GetFileName(databasePath) + "*"))
         {
-            File.Delete(f);
+            File.Delete(file);
         }
     }
 }
@@ -48,23 +48,23 @@ sealed class FakeHandler : HttpMessageHandler
     {
         _responses.Enqueue(() =>
         {
-            var r = new HttpResponseMessage(status) { Content = new StringContent(body) };
-            if (retryAfter is { } d)
+            var response = new HttpResponseMessage(status) { Content = new StringContent(body) };
+            if (retryAfter is { } delay)
             {
-                r.Headers.RetryAfter = new RetryConditionHeaderValue(d);
+                response.Headers.RetryAfter = new RetryConditionHeaderValue(delay);
             }
-            return r;
+            return response;
         });
         return this;
     }
 
-    public FakeHandler Throw(Exception e)
+    public FakeHandler Throw(Exception exception)
     {
-        _responses.Enqueue(() => throw e);
+        _responses.Enqueue(() => throw exception);
         return this;
     }
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         Urls.Add(request.RequestUri!.ToString());
         return Task.FromResult(_responses.Dequeue()());

@@ -4,14 +4,14 @@ public class CollectorTests
 {
     string _path = "";
 
-    [SetUp] public void SetUp() => _path = TestSupport.TempDbPath();
+    [SetUp] public void SetUp() => _path = TestSupport.TempDatabasePath();
     [TearDown] public void TearDown() => TestSupport.Cleanup(_path);
 
-    Collector Create(Database db, FakeHandler handler)
+    Collector Create(Database database, FakeHandler handler)
     {
-        var http = new HttpClient(handler) { BaseAddress = new Uri("https://example.test/") };
-        var steam = new SteamClient(TestSupport.Config(), http, (_, _) => Task.CompletedTask);
-        return new Collector(db, steam);
+        var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://example.test/") };
+        var steam = new SteamClient(TestSupport.Config(), httpClient, (_, _) => Task.CompletedTask);
+        return new Collector(database, steam);
     }
 
     string Status() => TestSupport.Text(_path, "SELECT status FROM collections");
@@ -19,11 +19,11 @@ public class CollectorTests
     [Test]
     public async Task All_requests_succeeding_completes_and_stores_raw_bodies()
     {
-        using var db = new Database(_path);
+        using var database = new Database(_path);
         const string owned = "{\"response\":{\"game_count\":0}}";
         var handler = new FakeHandler().Respond(HttpStatusCode.OK, owned).Respond(HttpStatusCode.OK, "{\"response\":{}}");
 
-        await Create(db, handler).RunAsync(CancellationToken.None);
+        await Create(database, handler).RunAsync(CancellationToken.None);
 
         Assert.That(Status(), Is.EqualTo("completed"));
         Assert.That(TestSupport.Scalar(_path, "SELECT COUNT(*) FROM raw_responses"), Is.EqualTo(2));
@@ -35,10 +35,10 @@ public class CollectorTests
     [Test]
     public async Task One_failure_gives_partial_and_keeps_the_successful_response()
     {
-        using var db = new Database(_path);
+        using var database = new Database(_path);
         var handler = new FakeHandler().Respond(HttpStatusCode.OK, "{}").Respond(HttpStatusCode.Forbidden);
 
-        await Create(db, handler).RunAsync(CancellationToken.None);
+        await Create(database, handler).RunAsync(CancellationToken.None);
 
         Assert.That(Status(), Is.EqualTo("partial"));
         Assert.That(TestSupport.Scalar(_path, "SELECT COUNT(*) FROM raw_responses"), Is.EqualTo(1));
@@ -48,10 +48,10 @@ public class CollectorTests
     [Test]
     public async Task All_failing_gives_failed_and_stores_no_responses()
     {
-        using var db = new Database(_path);
+        using var database = new Database(_path);
         var handler = new FakeHandler().Respond(HttpStatusCode.Unauthorized).Respond(HttpStatusCode.Unauthorized);
 
-        await Create(db, handler).RunAsync(CancellationToken.None);
+        await Create(database, handler).RunAsync(CancellationToken.None);
 
         Assert.That(Status(), Is.EqualTo("failed"));
         Assert.That(TestSupport.Scalar(_path, "SELECT COUNT(*) FROM raw_responses"), Is.EqualTo(0));
@@ -61,11 +61,11 @@ public class CollectorTests
     [Test]
     public async Task Failed_run_does_not_touch_data_from_earlier_collections()
     {
-        using var db = new Database(_path);
-        await Create(db, new FakeHandler().Respond(HttpStatusCode.OK, "{\"day\":1}").Respond(HttpStatusCode.OK, "{}"))
+        using var database = new Database(_path);
+        await Create(database, new FakeHandler().Respond(HttpStatusCode.OK, "{\"day\":1}").Respond(HttpStatusCode.OK, "{}"))
             .RunAsync(CancellationToken.None);
 
-        await Create(db, new FakeHandler().Respond(HttpStatusCode.Unauthorized).Respond(HttpStatusCode.Unauthorized))
+        await Create(database, new FakeHandler().Respond(HttpStatusCode.Unauthorized).Respond(HttpStatusCode.Unauthorized))
             .RunAsync(CancellationToken.None);
 
         Assert.That(TestSupport.Scalar(_path, "SELECT COUNT(*) FROM raw_responses"), Is.EqualTo(2));
@@ -76,14 +76,14 @@ public class CollectorTests
     [Test]
     public async Task Cancellation_leaves_collection_running_for_later_cleanup()
     {
-        using var db = new Database(_path);
-        using var cts = new CancellationTokenSource();
-        cts.Cancel();
-        var handler = new FakeHandler().Throw(new TaskCanceledException("c", null, cts.Token));
+        using var database = new Database(_path);
+        using var cancellationTokenSource = new CancellationTokenSource();
+        cancellationTokenSource.Cancel();
+        var handler = new FakeHandler().Throw(new TaskCanceledException("c", null, cancellationTokenSource.Token));
 
-        await Assert.ThrowsAsync<TaskCanceledException>(() => Create(db, handler).RunAsync(cts.Token));
+        await Assert.ThrowsAsync<TaskCanceledException>(() => Create(database, handler).RunAsync(cancellationTokenSource.Token));
 
         Assert.That(Status(), Is.EqualTo("running"));
-        Assert.That(db.MarkStaleRunningAsInterrupted(), Is.EqualTo(1));
+        Assert.That(database.MarkStaleRunningAsInterrupted(), Is.EqualTo(1));
     }
 }

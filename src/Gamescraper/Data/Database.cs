@@ -2,21 +2,21 @@ using Microsoft.Data.Sqlite;
 
 sealed class Database : IDisposable
 {
-    readonly SqliteConnection _conn;
+    readonly SqliteConnection _connection;
 
     public Database(string path)
     {
-        if (Path.GetDirectoryName(Path.GetFullPath(path)) is { } dir)
+        if (Path.GetDirectoryName(Path.GetFullPath(path)) is { } directory)
         {
-            Directory.CreateDirectory(dir);
+            Directory.CreateDirectory(directory);
         }
 
-        _conn = new SqliteConnection($"Data Source={path}");
-        _conn.Open();
+        _connection = new SqliteConnection($"Data Source={path}");
+        _connection.Open();
 
         // WAL lets a manual `--once` run share the file with the daemon.
-        Exec("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=10000;");
-        Exec("""
+        Execute("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=10000;");
+        Execute("""
             CREATE TABLE IF NOT EXISTS collections (
                 id TEXT PRIMARY KEY,
                 started_at TEXT NOT NULL,
@@ -49,68 +49,69 @@ sealed class Database : IDisposable
 
     static string Now() => DateTimeOffset.UtcNow.ToString("o");
 
-    void Exec(string sql, params (string, object?)[] args)
+    void Execute(string sql, params (string, object?)[] parameters)
     {
-        using var cmd = _conn.CreateCommand();
-        cmd.CommandText = sql;
-        foreach (var (name, value) in args)
+        using var command = _connection.CreateCommand();
+        command.CommandText = sql;
+        foreach (var (name, value) in parameters)
         {
-            cmd.Parameters.AddWithValue(name, value ?? DBNull.Value);
+            command.Parameters.AddWithValue(name, value ?? DBNull.Value);
         }
-        cmd.ExecuteNonQuery();
+        command.ExecuteNonQuery();
     }
 
     /// <summary>Collections left 'running' by a crash or restart are closed so history stays honest.</summary>
-    public int MarkStaleRunningAsInterrupted() => ExecCount(
-        "UPDATE collections SET status='interrupted', completed_at=$t WHERE status='running'",
-        ("$t", Now()));
+    public int MarkStaleRunningAsInterrupted() => ExecuteAndCountRows(
+        "UPDATE collections SET status='interrupted', completed_at=$timestamp WHERE status='running'",
+        ("$timestamp", Now()));
 
-    int ExecCount(string sql, params (string, object?)[] args)
+    int ExecuteAndCountRows(string sql, params (string, object?)[] parameters)
     {
-        using var cmd = _conn.CreateCommand();
-        cmd.CommandText = sql;
-        foreach (var (name, value) in args)
+        using var command = _connection.CreateCommand();
+        command.CommandText = sql;
+        foreach (var (name, value) in parameters)
         {
-            cmd.Parameters.AddWithValue(name, value ?? DBNull.Value);
+            command.Parameters.AddWithValue(name, value ?? DBNull.Value);
         }
-        return cmd.ExecuteNonQuery();
+        return command.ExecuteNonQuery();
     }
 
     public string StartCollection()
     {
         var id = Guid.NewGuid().ToString();
-        Exec("INSERT INTO collections (id, started_at, status) VALUES ($id, $t, 'running')",
-            ("$id", id), ("$t", Now()));
+        Execute("INSERT INTO collections (id, started_at, status) VALUES ($id, $timestamp, 'running')",
+            ("$id", id), ("$timestamp", Now()));
         return id;
     }
 
     public void FinishCollection(string id, string status) =>
-        Exec("UPDATE collections SET status=$s, completed_at=$t WHERE id=$id",
-            ("$s", status), ("$t", Now()), ("$id", id));
+        Execute("UPDATE collections SET status=$status, completed_at=$timestamp WHERE id=$id",
+            ("$status", status), ("$timestamp", Now()), ("$id", id));
 
     public void SaveResponse(string collectionId, string endpoint, long? appid, string body) =>
-        Exec("""
+        Execute("""
             INSERT OR IGNORE INTO raw_responses (collection_id, collected_at, endpoint, appid, response)
-            VALUES ($c, $t, $e, $a, $r)
+            VALUES ($collectionId, $timestamp, $endpoint, $appid, $response)
             """,
-            ("$c", collectionId), ("$t", Now()), ("$e", endpoint), ("$a", appid), ("$r", body));
+            ("$collectionId", collectionId), ("$timestamp", Now()), ("$endpoint", endpoint),
+            ("$appid", appid), ("$response", body));
 
     public void SaveFailure(string collectionId, string endpoint, long? appid, int? status, string error, int attempts) =>
-        Exec("""
+        Execute("""
             INSERT INTO failed_requests (collection_id, failed_at, endpoint, appid, http_status, error, attempts)
-            VALUES ($c, $t, $e, $a, $s, $m, $n)
+            VALUES ($collectionId, $timestamp, $endpoint, $appid, $httpStatus, $errorMessage, $attempts)
             """,
-            ("$c", collectionId), ("$t", Now()), ("$e", endpoint), ("$a", appid),
-            ("$s", status), ("$m", error), ("$n", attempts));
+            ("$collectionId", collectionId), ("$timestamp", Now()), ("$endpoint", endpoint),
+            ("$appid", appid), ("$httpStatus", status), ("$errorMessage", error), ("$attempts", attempts));
 
     /// <summary>True if a collection that stored data has started at or after <paramref name="since"/>.</summary>
     public bool HasSuccessfulCollectionSince(DateTimeOffset since)
     {
-        using var cmd = _conn.CreateCommand();
-        cmd.CommandText = "SELECT COUNT(*) FROM collections WHERE status IN ('completed','partial') AND started_at >= $s";
-        cmd.Parameters.AddWithValue("$s", since.UtcDateTime.ToString("o").Replace("Z", "+00:00"));
-        return (long)cmd.ExecuteScalar()! > 0;
+        using var command = _connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM collections WHERE status IN ('completed','partial') AND started_at >= $since";
+        command.Parameters.AddWithValue("$since", since.UtcDateTime.ToString("o").Replace("Z", "+00:00"));
+        return (long)command.ExecuteScalar()! > 0;
     }
 
-    public void Dispose() => _conn.Dispose();
+    public void Dispose() => _connection.Dispose();
 }

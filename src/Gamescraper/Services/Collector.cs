@@ -1,4 +1,4 @@
-sealed class Collector(Database db, SteamClient steam)
+sealed class Collector(Database database, SteamClient steam)
 {
     // appid-less endpoints. Achievements (one request per game) are added in a later step.
     static readonly (string Endpoint, string Query)[] Requests =
@@ -7,27 +7,27 @@ sealed class Collector(Database db, SteamClient steam)
         ("IPlayerService/GetRecentlyPlayedGames/v1", ""),
     ];
 
-    public async Task RunAsync(CancellationToken ct)
+    public async Task RunAsync(CancellationToken cancellationToken)
     {
-        var id = db.StartCollection();
+        var id = database.StartCollection();
         Log.Info($"Collection {id} started");
-        int ok = 0, failed = 0;
+        int succeededCount = 0, failedCount = 0;
 
         try
         {
             foreach (var (endpoint, query) in Requests)
             {
-                var r = await steam.GetAsync(endpoint, query, ct);
-                if (r.Ok)
+                var result = await steam.GetAsync(endpoint, query, cancellationToken);
+                if (result.Ok)
                 {
-                    db.SaveResponse(id, endpoint, null, r.Body!);
-                    ok++;
+                    database.SaveResponse(id, endpoint, null, result.Body!);
+                    succeededCount++;
                 }
                 else
                 {
-                    db.SaveFailure(id, endpoint, null, r.HttpStatus, r.Error!, r.Attempts);
-                    Log.Info($"Request failed: {endpoint}: {r.Error} after {r.Attempts} attempts");
-                    failed++;
+                    database.SaveFailure(id, endpoint, null, result.HttpStatus, result.Error!, result.Attempts);
+                    Log.Info($"Request failed: {endpoint}: {result.Error} after {result.Attempts} attempts");
+                    failedCount++;
                 }
             }
         }
@@ -37,8 +37,8 @@ sealed class Collector(Database db, SteamClient steam)
             throw;
         }
 
-        var status = failed == 0 ? "completed" : ok == 0 ? "failed" : "partial";
-        db.FinishCollection(id, status);
-        Log.Info($"Collection {id} {status}: {ok} succeeded, {failed} failed");
+        var status = failedCount == 0 ? "completed" : succeededCount == 0 ? "failed" : "partial";
+        database.FinishCollection(id, status);
+        Log.Info($"Collection {id} {status}: {succeededCount} succeeded, {failedCount} failed");
     }
 }

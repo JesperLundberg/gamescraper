@@ -7,8 +7,8 @@ public class SteamClientTests
     static (SteamClient Client, List<TimeSpan> Delays) Create(FakeHandler handler, string key = "secret-key")
     {
         var delays = new List<TimeSpan>();
-        var http = new HttpClient(handler) { BaseAddress = new Uri("https://example.test/") };
-        var client = new SteamClient(TestSupport.Config(key), http, (d, _) => { delays.Add(d); return Task.CompletedTask; });
+        var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://example.test/") };
+        var client = new SteamClient(TestSupport.Config(key), httpClient, (delay, _) => { delays.Add(delay); return Task.CompletedTask; });
         return (client, delays);
     }
 
@@ -18,11 +18,11 @@ public class SteamClientTests
         const string body = "{ \"response\":{} }\n";
         var (client, _) = Create(new FakeHandler().Respond(HttpStatusCode.OK, body));
 
-        var r = await client.GetAsync(Endpoint, "", CancellationToken.None);
+        var result = await client.GetAsync(Endpoint, "", CancellationToken.None);
 
-        Assert.That(r.Ok, Is.True);
-        Assert.That(r.Body, Is.EqualTo(body));
-        Assert.That(r.Attempts, Is.EqualTo(1));
+        Assert.That(result.Ok, Is.True);
+        Assert.That(result.Body, Is.EqualTo(body));
+        Assert.That(result.Attempts, Is.EqualTo(1));
     }
 
     [Test]
@@ -45,10 +45,10 @@ public class SteamClientTests
         var handler = new FakeHandler().Respond(transient).Respond(transient).Respond(HttpStatusCode.OK, "{}");
         var (client, delays) = Create(handler);
 
-        var r = await client.GetAsync(Endpoint, "", CancellationToken.None);
+        var result = await client.GetAsync(Endpoint, "", CancellationToken.None);
 
-        Assert.That(r.Ok, Is.True);
-        Assert.That(r.Attempts, Is.EqualTo(3));
+        Assert.That(result.Ok, Is.True);
+        Assert.That(result.Attempts, Is.EqualTo(3));
         Assert.That(delays, Is.EqualTo(new[] { TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15) }));
     }
 
@@ -60,11 +60,11 @@ public class SteamClientTests
         var handler = new FakeHandler().Respond(status);
         var (client, delays) = Create(handler);
 
-        var r = await client.GetAsync(Endpoint, "", CancellationToken.None);
+        var result = await client.GetAsync(Endpoint, "", CancellationToken.None);
 
-        Assert.That(r.Ok, Is.False);
-        Assert.That(r.HttpStatus, Is.EqualTo((int)status));
-        Assert.That(r.Attempts, Is.EqualTo(1));
+        Assert.That(result.Ok, Is.False);
+        Assert.That(result.HttpStatus, Is.EqualTo((int)status));
+        Assert.That(result.Attempts, Is.EqualTo(1));
         Assert.That(handler.Urls, Has.Count.EqualTo(1));
         Assert.That(delays, Is.Empty);
     }
@@ -79,12 +79,12 @@ public class SteamClientTests
         }
         var (client, delays) = Create(handler);
 
-        var r = await client.GetAsync(Endpoint, "", CancellationToken.None);
+        var result = await client.GetAsync(Endpoint, "", CancellationToken.None);
 
-        Assert.That(r.Ok, Is.False);
-        Assert.That(r.Body, Is.Null);
-        Assert.That(r.Attempts, Is.EqualTo(4));
-        Assert.That(r.HttpStatus, Is.EqualTo(500));
+        Assert.That(result.Ok, Is.False);
+        Assert.That(result.Body, Is.Null);
+        Assert.That(result.Attempts, Is.EqualTo(4));
+        Assert.That(result.HttpStatus, Is.EqualTo(500));
         Assert.That(delays, Has.Count.EqualTo(3));
     }
 
@@ -107,21 +107,21 @@ public class SteamClientTests
         var handler = new FakeHandler().Throw(new TaskCanceledException("timeout")).Respond(HttpStatusCode.OK, "{}");
         var (client, _) = Create(handler);
 
-        var r = await client.GetAsync(Endpoint, "", CancellationToken.None);
+        var result = await client.GetAsync(Endpoint, "", CancellationToken.None);
 
-        Assert.That(r.Ok, Is.True);
-        Assert.That(r.Attempts, Is.EqualTo(2));
+        Assert.That(result.Ok, Is.True);
+        Assert.That(result.Attempts, Is.EqualTo(2));
     }
 
     [Test]
     public async Task Cancellation_by_caller_is_not_swallowed()
     {
-        using var cts = new CancellationTokenSource();
-        cts.Cancel();
-        var handler = new FakeHandler().Throw(new TaskCanceledException("cancelled", null, cts.Token));
+        using var cancellationTokenSource = new CancellationTokenSource();
+        cancellationTokenSource.Cancel();
+        var handler = new FakeHandler().Throw(new TaskCanceledException("cancelled", null, cancellationTokenSource.Token));
         var (client, _) = Create(handler);
 
-        await Assert.ThrowsAsync<TaskCanceledException>(() => client.GetAsync(Endpoint, "", cts.Token));
+        await Assert.ThrowsAsync<TaskCanceledException>(() => client.GetAsync(Endpoint, "", cancellationTokenSource.Token));
     }
 
     [Test]
@@ -134,10 +134,10 @@ public class SteamClientTests
         }
         var (client, _) = Create(handler);
 
-        var r = await client.GetAsync(Endpoint, "", CancellationToken.None);
+        var result = await client.GetAsync(Endpoint, "", CancellationToken.None);
 
-        Assert.That(r.Ok, Is.False);
-        Assert.That(r.Error, Does.Not.Contain("secret-key"));
-        Assert.That(r.Error, Does.Contain("***"));
+        Assert.That(result.Ok, Is.False);
+        Assert.That(result.Error, Does.Not.Contain("secret-key"));
+        Assert.That(result.Error, Does.Contain("***"));
     }
 }

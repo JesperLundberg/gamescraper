@@ -1,42 +1,42 @@
 var config = Config.FromEnvironment();
-var cts = new CancellationTokenSource();
-Console.CancelKeyPress += (_, e) =>
+var cancellationTokenSource = new CancellationTokenSource();
+Console.CancelKeyPress += (_, eventArgs) =>
 {
-    e.Cancel = true;
-    cts.Cancel();
+    eventArgs.Cancel = true;
+    cancellationTokenSource.Cancel();
 };
-AppDomain.CurrentDomain.ProcessExit += (_, _) => cts.Cancel();
+AppDomain.CurrentDomain.ProcessExit += (_, _) => cancellationTokenSource.Cancel();
 
-using var db = new Database(config.DbPath);
-var collector = new Collector(db, new SteamClient(config, SteamClient.CreateHttpClient()));
+using var database = new Database(config.DatabasePath);
+var collector = new Collector(database, new SteamClient(config, SteamClient.CreateHttpClient()));
 
-var stale = db.MarkStaleRunningAsInterrupted();
-if (stale > 0)
+var staleCount = database.MarkStaleRunningAsInterrupted();
+if (staleCount > 0)
 {
-    Log.Info($"Marked {stale} unfinished collection(s) as interrupted");
+    Log.Info($"Marked {staleCount} unfinished collection(s) as interrupted");
 }
 
 // Manual trigger: `--once` collects immediately and exits.
 if (args.Contains("--once"))
 {
-    await collector.RunAsync(cts.Token);
+    await collector.RunAsync(cancellationTokenSource.Token);
     return;
 }
 
 // Catch up on start: if the most recent scheduled slot has no successful collection, run now.
 var lastSlot = Schedule.LastSlot(DateTimeOffset.Now, config.CollectAt);
-if (!db.HasSuccessfulCollectionSince(lastSlot))
+if (!database.HasSuccessfulCollectionSince(lastSlot))
 {
     await SafeRun();
 }
 
-while (!cts.IsCancellationRequested)
+while (!cancellationTokenSource.IsCancellationRequested)
 {
-    var next = Schedule.LastSlot(DateTimeOffset.Now, config.CollectAt).AddDays(1);
-    Log.Info($"Next collection at {next:yyyy-MM-dd HH:mm}");
+    var nextSlot = Schedule.LastSlot(DateTimeOffset.Now, config.CollectAt).AddDays(1);
+    Log.Info($"Next collection at {nextSlot:yyyy-MM-dd HH:mm}");
     try
     {
-        await Task.Delay(next - DateTimeOffset.Now, cts.Token);
+        await Task.Delay(nextSlot - DateTimeOffset.Now, cancellationTokenSource.Token);
     }
     catch (OperationCanceledException)
     {
@@ -49,13 +49,13 @@ async Task SafeRun()
 {
     try
     {
-        await collector.RunAsync(cts.Token);
+        await collector.RunAsync(cancellationTokenSource.Token);
     }
     catch (OperationCanceledException) { }
-    catch (Exception e)
+    catch (Exception exception)
     {
         Log.Info(
-            $"Collection crashed: {e.GetType().Name}: {e.Message.Replace(config.ApiKey, "***")}"
+            $"Collection crashed: {exception.GetType().Name}: {exception.Message.Replace(config.ApiKey, "***")}"
         );
     }
 }
