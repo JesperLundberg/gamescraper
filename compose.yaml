@@ -1,0 +1,17 @@
+services:
+  gamescraper:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: gamescraper
+    restart: unless-stopped
+    environment:
+      STEAM_API_KEY: ${STEAM_API_KEY:?set in .env}
+      STEAM_ID: ${STEAM_ID:?set in .env}
+      COLLECT_AT: ${COLLECT_AT:-03:00}
+      TZ: ${TZ:-Europe/Stockholm}
+    volumes:
+      - gamescraper-data:/data
+
+volumes:
+  gamescraper-data:

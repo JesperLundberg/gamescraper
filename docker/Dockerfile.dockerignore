@@ -1,0 +1,5 @@
+**/bin/
+**/obj/
+.env
+*.sqlite*
+src/Gamescraper.Test/

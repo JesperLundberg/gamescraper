@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Gamescraper/Gamescraper.csproj" />
+    <Project Path="src/Gamescraper.Test/Gamescraper.Test.csproj" />
+  </Folder>
+</Solution>
